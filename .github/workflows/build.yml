@@ -74,7 +74,7 @@ jobs:
       - name: Install dependencies
         run: |
           brew install ninja pkgconf ffmpeg-full vulkan-headers vulkan-loader molten-vk \
-            glslang libomp boost
+            glslang libomp boost mesa
 
       - name: Build Video2X
         run: |
@@ -92,9 +92,12 @@ jobs:
           /tmp/install/bin/video2x --version
           /tmp/install/bin/video2x --list-devices
 
+      # Apple's paravirtual GPU driver on the hosted runners crashes when ncnn creates an image
+      # through MoltenVK, so the test video is processed with Mesa's software driver
       - name: Process a test video
         run: |
           cd "$RUNNER_TEMP"
+          export VK_DRIVER_FILES="$(brew --prefix mesa)/share/vulkan/icd.d/lvp_icd.aarch64.json"
           export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"
           ffmpeg -v error -f lavfi -i testsrc=size=180x144:rate=25 -frames:v 5 \
             -pix_fmt yuv420p input.mp4
@@ -108,31 +111,6 @@ jobs:
           ffprobe -v error -count_frames -select_streams v:0 \
             -show_entries stream=width,height,nb_read_frames -of csv=p=0 \
             rife.mp4 | tee /dev/stderr | grep -x "180,144,9"
-
-      - name: Diagnose a processing failure
-        if: failure()
-        run: |
-          cd "$RUNNER_TEMP"
-          [ -f input.mp4 ] || exit 0
-          lldb --batch -o run -k "bt 40" \
-            -- /tmp/install/bin/video2x -i input.mp4 -o debug.mp4 --no-progress \
-            -p realesrgan -s 4 --realesrgan-model realesr-generalv3 < /dev/null || true
-
-          # Compare driver settings and drivers, to tell a driver crash from a Video2X one
-          brew install mesa
-          drivers=$(find "$(brew --prefix mesa)/" -path "*vulkan/icd.d*" -name "*.json")
-          echo "Mesa Vulkan drivers: ${drivers:-none}"
-          try() {
-            env "$@" /tmp/install/bin/video2x -i input.mp4 -o debug.mp4 --no-progress \
-              -p realesrgan -s 4 --realesrgan-model realesr-generalv3 \
-              < /dev/null > debug.log 2>&1 && echo "PASS: $*" \
-              || { echo "FAIL $?: $*"; tail -n 3 debug.log; }
-          }
-          try MVK_CONFIG_USE_MTLHEAP=0
-          try MVK_CONFIG_USE_MTLHEAP=1
-          try MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0
-          try MVK_CONFIG_USE_MTLHEAP=1 MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0
-          for driver in $drivers; do try VK_DRIVER_FILES="$driver"; done
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v6
