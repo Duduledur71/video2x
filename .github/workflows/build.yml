@@ -109,6 +109,18 @@ jobs:
             -show_entries stream=width,height,nb_read_frames -of csv=p=0 \
             rife.mp4 | tee /dev/stderr | grep -x "180,144,9"
 
+      - name: Show backtraces if processing failed
+        if: failure()
+        run: |
+          cd "$RUNNER_TEMP"
+          [ -f input.mp4 ] || exit 0
+          for args in "-p realesrgan -s 4 --realesrgan-model realesr-generalv3" "-p rife -m 2"; do
+            lldb --batch -o "settings set target.process.stop-on-exec false" -o run \
+              -k "bt 40" -k "register read sp pc" -k "memory region \$sp" -k "disassemble -c 12" \
+              -- /tmp/install/bin/video2x -i input.mp4 -o debug.mp4 --no-progress $args \
+              < /dev/null || true
+          done
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v6
         with:
