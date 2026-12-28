@@ -123,6 +123,10 @@ jobs:
         with:
           submodules: recursive
 
+      # setup-vulkan-sdk needs unzip, which the Windows runner image no longer provides
+      - name: Install unzip
+        run: choco install unzip -y --no-progress
+
       - name: Install Vulkan SDK
         uses: humbletim/setup-vulkan-sdk@v1.2.1
         with:
