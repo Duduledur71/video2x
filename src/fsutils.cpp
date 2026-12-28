@@ -8,6 +8,13 @@
 #include <cstring>
 #endif
 
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+
+#include <cstdint>
+#include <vector>
+#endif
+
 #include <spdlog/spdlog.h>
 
 #include "logger_manager.h"
@@ -38,6 +45,27 @@ static std::filesystem::path get_executable_directory() {
 
     // Create a std::filesystem::path from the filepath and return its parent path
     std::filesystem::path execpath(filepath.data());
+    return execpath.parent_path();
+}
+#elif defined(__APPLE__)
+static std::filesystem::path get_executable_directory() {
+    // Query the required buffer size, then get the executable path
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::vector<char> filepath(size);
+    if (_NSGetExecutablePath(filepath.data(), &size) != 0) {
+        logger()->error("Error getting executable path");
+        return std::filesystem::path();
+    }
+
+    // Resolve symbolic links, such as the ones Homebrew creates in its bin directory
+    std::error_code ec;
+    std::filesystem::path execpath = std::filesystem::canonical(filepath.data(), ec);
+    if (ec) {
+        logger()->error("Error resolving executable path: {}", ec.message());
+        return std::filesystem::path();
+    }
+
     return execpath.parent_path();
 }
 #else   // _WIN32
@@ -91,7 +119,15 @@ std::optional<std::filesystem::path> find_resource(const std::filesystem::path& 
 #endif
 
     // 5. The executable's parent directory
-    candidates.push_back(get_executable_directory() / resource);
+    const std::filesystem::path executable_directory = get_executable_directory();
+    candidates.push_back(executable_directory / resource);
+
+#ifdef __APPLE__
+    // 6. The data directory of the installation prefix that contains the executable
+    candidates.push_back(
+        executable_directory.parent_path() / "share" / "video2x" / resource
+    );
+#endif
 
     // Iterate over the candidate directories and return the first readable file
     for (const auto& candidate : candidates) {

@@ -12,6 +12,7 @@ extern "C" {
 #include "logger_manager.h"
 #include "processor.h"
 #include "processor_factory.h"
+#include "target_clones.h"
 
 namespace video2x {
 
@@ -28,7 +29,7 @@ VideoProcessor::VideoProcessor(
       hw_device_type_(hw_device_type),
       benchmark_(benchmark) {}
 
-[[gnu::target_clones("arch=x86-64-v4", "arch=x86-64-v3", "default")]]
+LIBVIDEO2X_TARGET_CLONES
 int VideoProcessor::process(
     const std::filesystem::path in_fname,
     const std::filesystem::path out_fname

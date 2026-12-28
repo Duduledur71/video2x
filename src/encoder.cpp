@@ -9,6 +9,7 @@ extern "C" {
 #include "avutils.h"
 #include "conversions.h"
 #include "logger_manager.h"
+#include "target_clones.h"
 
 namespace video2x {
 namespace encoder {
@@ -283,7 +284,7 @@ int Encoder::init(
     return 0;
 }
 
-[[gnu::target_clones("arch=x86-64-v4", "arch=x86-64-v3", "default")]]
+LIBVIDEO2X_TARGET_CLONES
 int Encoder::write_frame(AVFrame* frame, int64_t frame_idx) {
     AVFrame* converted_frame = nullptr;
     int ret;
@@ -357,7 +358,7 @@ int Encoder::write_frame(AVFrame* frame, int64_t frame_idx) {
     return 0;
 }
 
-[[gnu::target_clones("arch=x86-64-v4", "arch=x86-64-v3", "default")]]
+LIBVIDEO2X_TARGET_CLONES
 int Encoder::flush() {
     int ret;
     AVPacket* enc_pkt = av_packet_alloc();
