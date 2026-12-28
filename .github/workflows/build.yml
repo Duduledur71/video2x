@@ -109,17 +109,30 @@ jobs:
             -show_entries stream=width,height,nb_read_frames -of csv=p=0 \
             rife.mp4 | tee /dev/stderr | grep -x "180,144,9"
 
-      - name: Show backtraces if processing failed
+      - name: Diagnose a processing failure
         if: failure()
         run: |
           cd "$RUNNER_TEMP"
           [ -f input.mp4 ] || exit 0
-          for args in "-p realesrgan -s 4 --realesrgan-model realesr-generalv3" "-p rife -m 2"; do
-            lldb --batch -o "settings set target.process.stop-on-exec false" -o run \
-              -k "bt 40" -k "register read sp pc" -k "memory region \$sp" -k "disassemble -c 12" \
-              -- /tmp/install/bin/video2x -i input.mp4 -o debug.mp4 --no-progress $args \
-              < /dev/null || true
-          done
+          lldb --batch -o run -k "bt 40" \
+            -- /tmp/install/bin/video2x -i input.mp4 -o debug.mp4 --no-progress \
+            -p realesrgan -s 4 --realesrgan-model realesr-generalv3 < /dev/null || true
+
+          # Compare driver settings and drivers, to tell a driver crash from a Video2X one
+          brew install mesa
+          drivers=$(find "$(brew --prefix mesa)/" -path "*vulkan/icd.d*" -name "*.json")
+          echo "Mesa Vulkan drivers: ${drivers:-none}"
+          try() {
+            env "$@" /tmp/install/bin/video2x -i input.mp4 -o debug.mp4 --no-progress \
+              -p realesrgan -s 4 --realesrgan-model realesr-generalv3 \
+              < /dev/null > debug.log 2>&1 && echo "PASS: $*" \
+              || { echo "FAIL $?: $*"; tail -n 3 debug.log; }
+          }
+          try MVK_CONFIG_USE_MTLHEAP=0
+          try MVK_CONFIG_USE_MTLHEAP=1
+          try MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0
+          try MVK_CONFIG_USE_MTLHEAP=1 MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0
+          for driver in $drivers; do try VK_DRIVER_FILES="$driver"; done
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v6
