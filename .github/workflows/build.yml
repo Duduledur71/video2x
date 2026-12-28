@@ -106,8 +106,8 @@ jobs:
             -show_entries stream=width,height,nb_read_frames -of csv=p=0 \
             realesrgan.mp4 | tee /dev/stderr | grep -x "720,576,5"
           ffprobe -v error -count_frames -select_streams v:0 \
-            -show_entries stream=width,height -of csv=p=0 \
-            rife.mp4 | tee /dev/stderr | grep -x "180,144"
+            -show_entries stream=width,height,nb_read_frames -of csv=p=0 \
+            rife.mp4 | tee /dev/stderr | grep -x "180,144,9"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v6
