@@ -12,6 +12,7 @@ extern "C" {
 #include "logger_manager.h"
 #include "processor.h"
 #include "processor_factory.h"
+#include "target_clones.h"
 
 namespace video2x {
 
@@ -28,7 +29,7 @@ VideoProcessor::VideoProcessor(
       hw_device_type_(hw_device_type),
       benchmark_(benchmark) {}
 
-[[gnu::target_clones("arch=x86-64-v4", "arch=x86-64-v3", "default")]]
+LIBVIDEO2X_TARGET_CLONES
 int VideoProcessor::process(
     const std::filesystem::path in_fname,
     const std::filesystem::path out_fname
@@ -198,19 +199,19 @@ int VideoProcessor::process_frames(
     // Read frames from the input file
     while (state_.load() != VideoProcessorState::Aborted) {
         ret = av_read_frame(ifmt_ctx, packet.get());
-        if (ret < 0) {
-            if (ret == AVERROR_EOF) {
-                logger()->debug("Reached end of file");
-                break;
-            }
+        const bool draining = ret == AVERROR_EOF;
+        if (draining) {
+            logger()->debug("Reached end of file");
+        } else if (ret < 0) {
             av_strerror(ret, errbuf, sizeof(errbuf));
             logger()->critical("Error reading packet: {}", errbuf);
             return ret;
         }
 
-        if (packet->stream_index == in_vstream_idx) {
+        if (draining || packet->stream_index == in_vstream_idx) {
             // Send the packet to the decoder for decoding
-            ret = avcodec_send_packet(dec_ctx, packet.get());
+            // At the end of the file, a null packet makes it return the frames it still holds
+            ret = avcodec_send_packet(dec_ctx, draining ? nullptr : packet.get());
             if (ret < 0) {
                 av_strerror(ret, errbuf, sizeof(errbuf));
                 logger()->critical("Error sending packet to decoder: {}", errbuf);
@@ -227,7 +228,7 @@ int VideoProcessor::process_frames(
 
                 // Receive the decoded frame from the decoder
                 ret = avcodec_receive_frame(dec_ctx, frame.get());
-                if (ret == AVERROR(EAGAIN)) {
+                if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
                     // No more frames from this packet
                     break;
                 } else if (ret < 0) {
@@ -274,6 +275,10 @@ int VideoProcessor::process_frames(
             }
         }
         av_packet_unref(packet.get());
+
+        if (draining) {
+            break;
+        }
     }
 
     // Flush the processor

@@ -1,5 +1,6 @@
 #include "vulkan_utils.h"
 
+#include <cstring>
 #include <iostream>
 #include <vector>
 
@@ -9,6 +10,23 @@ static int enumerate_vulkan_devices(VkInstance* instance, std::vector<VkPhysical
     // Create a Vulkan instance
     VkInstanceCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+
+#ifdef VK_KHR_portability_enumeration
+    // The Vulkan loader hides drivers such as MoltenVK unless portability enumeration is enabled
+    const char* portability_extension = VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
+    uint32_t extension_count = 0;
+    vkEnumerateInstanceExtensionProperties(nullptr, &extension_count, nullptr);
+    std::vector<VkExtensionProperties> extensions(extension_count);
+    vkEnumerateInstanceExtensionProperties(nullptr, &extension_count, extensions.data());
+    for (const auto& extension : extensions) {
+        if (std::strcmp(extension.extensionName, portability_extension) == 0) {
+            create_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+            create_info.enabledExtensionCount = 1;
+            create_info.ppEnabledExtensionNames = &portability_extension;
+            break;
+        }
+    }
+#endif
 
     VkResult result = vkCreateInstance(&create_info, nullptr, instance);
     if (result != VK_SUCCESS) {

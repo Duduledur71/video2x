@@ -11,6 +11,7 @@ extern "C" {
 
 #include "conversions.h"
 #include "logger_manager.h"
+#include "target_clones.h"
 
 namespace video2x {
 namespace avutils {
@@ -136,7 +137,7 @@ AVPixelFormat get_encoder_default_pix_fmt(const AVCodec* encoder, AVPixelFormat 
     return best_pix_fmt;
 }
 
-[[gnu::target_clones("arch=x86-64-v4", "arch=x86-64-v3", "default")]]
+LIBVIDEO2X_TARGET_CLONES
 float get_frame_diff(AVFrame* frame1, AVFrame* frame2) {
     if (!frame1 || !frame2) {
         logger()->error("Invalid frame(s) provided for comparison");

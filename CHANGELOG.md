@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Option to recalculate the PTS.
 - Real-ESRGAN models `realesr-general-x4v3` and `realesr-general-wdn-x4v3` (#1319).
 - (Video2X Qt6) Korean translation.
+- Support for building on macOS with Apple silicon.
 
 ### Changed
 
@@ -22,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Null pointer dereference in Real-ESRGAN, Real-CUGAN, and RIFE processors when frame conversion fails.
 - Vulkan hardware device context leak on error paths in libplacebo filter initialization.
 - Incorrect spdlog format string using printf-style specifiers instead of fmt-style placeholders.
+- Last frames of the video being dropped because the decoder was not drained at the end of the file.
+- Slight green tint caused by rounding in the pixel format conversions.
 - Division by zero in CLI progress display within the first second of processing.
 - `unhook_ffmpeg_logging` disabling all FFmpeg logging instead of restoring the default callback.
 

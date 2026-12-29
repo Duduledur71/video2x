@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.12 FATAL_ERROR)
 project(video2x VERSION 6.4.0 LANGUAGES CXX)
 
 include(CMakePackageConfigHelpers)
@@ -41,7 +41,11 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
         add_link_options(/LTCG /OPT:REF /OPT:ICF)
     elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         add_compile_options(-O3 -ffunction-sections -fdata-sections)
-        add_link_options(-Wl,-s -flto -Wl,--gc-sections)
+        if(APPLE)
+            add_link_options(-Wl,-dead_strip)
+        else()
+            add_link_options(-Wl,-s -flto -Wl,--gc-sections)
+        endif()
     endif()
 endif()
 
@@ -64,6 +68,15 @@ elseif(VIDEO2X_ENABLE_X86_64_V3)
     elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         add_compile_options(-march=x86-64-v3)
     endif()
+endif()
+
+# Let installed macOS binaries find the libraries of their own installation prefix
+if(APPLE)
+    list(APPEND CMAKE_INSTALL_RPATH
+        "@loader_path"
+        "@loader_path/../${CMAKE_INSTALL_LIBDIR}"
+    )
+    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH ON)
 endif()
 
 # Generate the version header file
@@ -148,17 +161,17 @@ else()
     # Apply include directories and libraries directly to the target
     target_include_directories(libvideo2x SYSTEM PRIVATE
         ${libavcodec_INCLUDE_DIRS}
-        ${libavfilter_LIBRARIES}
+        ${libavfilter_INCLUDE_DIRS}
         ${libavformat_INCLUDE_DIRS}
         ${libavutil_INCLUDE_DIRS}
         ${libswscale_INCLUDE_DIRS}
     )
     target_link_libraries(libvideo2x PRIVATE
-        ${libavcodec_LIBRARIES}
-        ${libavfilter_LIBRARIES}
-        ${libavformat_LIBRARIES}
-        ${libavutil_LIBRARIES}
-        ${libswscale_LIBRARIES}
+        ${libavcodec_LINK_LIBRARIES}
+        ${libavfilter_LINK_LIBRARIES}
+        ${libavformat_LINK_LIBRARIES}
+        ${libavutil_LINK_LIBRARIES}
+        ${libswscale_LINK_LIBRARIES}
     )
 endif()
 
@@ -183,6 +196,10 @@ else()
         option(NCNN_PIXEL_AFFINE "" OFF)
         option(NCNN_PIXEL_DRAWING "" OFF)
         option(NCNN_VULKAN "" ON)
+        if(APPLE)
+            # Link ncnn to the Vulkan loader so that it uses the same drivers as the CLI
+            option(NCNN_SIMPLEVK "" OFF)
+        endif()
         option(NCNN_VULKAN_ONLINE_SPIRV "" ON)
         option(NCNN_BUILD_BENCHMARK "" OFF)
         option(NCNN_BUILD_TESTS "" OFF)
@@ -438,7 +455,7 @@ if(VIDEO2X_BUILD_CLI)
             ${libavcodec_INCLUDE_DIRS}
             ${libavutil_INCLUDE_DIRS}
         )
-        target_link_libraries(video2x PRIVATE ${libavcodec_LIBRARIES} ${libavutil_LIBRARIES})
+        target_link_libraries(video2x PRIVATE ${libavcodec_LINK_LIBRARIES} ${libavutil_LINK_LIBRARIES})
     endif()
 
     # spdlog
@@ -462,6 +479,9 @@ if(VIDEO2X_BUILD_CLI)
         option(Boost_USE_STATIC_RUNTIME "" ON)
         option(Boost_COMPONENTS program_options)
 
+        # Only configure Boost.ProgramOptions and its dependencies
+        set(BOOST_INCLUDE_LIBRARIES program_options CACHE STRING "")
+
         add_subdirectory(third_party/boost)
         target_include_directories(video2x SYSTEM PRIVATE
             ${PROJECT_SOURCE_DIR}/third_party/boost/libs/program_options/include
@@ -479,17 +499,6 @@ if(VIDEO2X_BUILD_CLI)
 
     # Install the Boost DLL
     if(WIN32 AND NOT VIDEO2X_USE_EXTERNAL_BOOST)
-        set(boost_base_path
-            "${CMAKE_BINARY_DIR}/third_party/boost/libs/program_options/${CMAKE_BUILD_TYPE}"
-        )
-
-        # Different build types have different DLL names
-        if(CMAKE_BUILD_TYPE STREQUAL Release)
-            set(boost_dll_path "${boost_base_path}/boost_program_options-vc143-mt-x64-1_86.dll")
-        else()
-            set(boost_dll_path "${boost_base_path}/boost_program_options-vc143-mt-gd-x64-1_86.dll")
-        endif()
-
-        install(FILES "${boost_dll_path}" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+        install(FILES "$<TARGET_FILE:boost_program_options>" DESTINATION "${CMAKE_INSTALL_BINDIR}")
     endif()
 endif()
